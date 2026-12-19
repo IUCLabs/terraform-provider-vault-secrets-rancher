@@ -104,7 +104,7 @@ func (r *secretBackendServiceAccountResource) Create(ctx context.Context, req re
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	resp.Diagnostics.Append(r.writeAndRead(ctx, &plan)...)
+	resp.Diagnostics.Append(r.writeAndRead(ctx, &plan, plan.TokenName)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
@@ -112,25 +112,44 @@ func (r *secretBackendServiceAccountResource) Create(ctx context.Context, req re
 }
 
 func (r *secretBackendServiceAccountResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
-	var plan secretBackendServiceAccountModel
+	var plan, state secretBackendServiceAccountModel
+	var configTokenName types.String
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
+	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
+	resp.Diagnostics.Append(req.Config.GetAttribute(ctx, path.Root("token_name"), &configTokenName)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	resp.Diagnostics.Append(r.writeAndRead(ctx, &plan)...)
+	plannedTokenName := plan.TokenName
+	tokenName := seedTokenName(plan.Token, state.Token, plan.TokenName, configTokenName)
+	resp.Diagnostics.Append(r.writeAndRead(ctx, &plan, tokenName)...)
 	if resp.Diagnostics.HasError() {
 		return
+	}
+	// Keep the planned value to stay consistent with the plan; Read refreshes it.
+	if !plannedTokenName.IsUnknown() {
+		plan.TokenName = plannedTokenName
 	}
 	resp.Diagnostics.Append(resp.State.Set(ctx, plan)...)
 }
 
+// seedTokenName picks the token_name sent with a write. A re-seed (new token)
+// takes the name from config, since ignore_changes pins the plan to the
+// previous token's name.
+func seedTokenName(planToken, stateToken, planName, configName types.String) types.String {
+	if planToken.Equal(stateToken) {
+		return planName
+	}
+	return configName
+}
+
 // writeAndRead writes the service account then refreshes computed fields from
 // the backend.
-func (r *secretBackendServiceAccountResource) writeAndRead(ctx context.Context, plan *secretBackendServiceAccountModel) diag.Diagnostics {
+func (r *secretBackendServiceAccountResource) writeAndRead(ctx context.Context, plan *secretBackendServiceAccountModel, tokenName types.String) diag.Diagnostics {
 	var diags diag.Diagnostics
 	data := map[string]interface{}{"token": plan.Token.ValueString()}
-	if !plan.TokenName.IsNull() && !plan.TokenName.IsUnknown() {
-		data["token_name"] = plan.TokenName.ValueString()
+	if !tokenName.IsNull() && !tokenName.IsUnknown() {
+		data["token_name"] = tokenName.ValueString()
 	}
 	if !plan.TokenTTL.IsNull() && !plan.TokenTTL.IsUnknown() {
 		data["token_ttl"] = plan.TokenTTL.ValueInt64()
