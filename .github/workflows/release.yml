@@ -37,10 +37,15 @@ jobs:
       - name: Upload linux_amd64 to artifactapi under the legacy name
         run: |
           v="${GITHUB_REF_NAME#v}"
-          src="${GITHUB_REPOSITORY#*/}_${v}_linux_amd64.zip"
+          name="${GITHUB_REPOSITORY#*/}"
+          src="${name}_${v}_linux_amd64.zip"
           file="terraform-provider-ranchervaultsecret_${v}_linux_amd64.zip"
-          curl -sSfL --cacert /etc/vault-ca/ca.crt -o "${file}" \
+          curl -sSfL --cacert /etc/vault-ca/ca.crt -o "${src}" \
             "${ARTIFACTAPI}/api/v1/remote/github/${GITHUB_REPOSITORY}/releases/download/${GITHUB_REF_NAME}/${src}"
+          # tofu looks for an executable named after the provider type, so the binary is renamed too
+          unzip -q "${src}" -d pkg
+          mv "pkg/${name}_v${v}" "pkg/terraform-provider-ranchervaultsecret_v${v}"
+          python3 -m zipfile -c "${file}" "pkg/terraform-provider-ranchervaultsecret_v${v}"
           curl -sSf --cacert /etc/vault-ca/ca.crt -X PUT \
             -H "Authorization: Bearer ${ARTIFACTAPI_TOKEN}" -H "Content-Type: application/zip" \
             --data-binary "@${file}" \
