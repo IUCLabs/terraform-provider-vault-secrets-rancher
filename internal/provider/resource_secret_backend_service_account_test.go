@@ -14,6 +14,7 @@ func TestSeedTokenName(t *testing.T) {
 		planName, configName, want types.String
 	}{
 		{"unchanged token keeps plan name", s("tok-a"), s("tok-a"), s("rotated-1"), s("seed-a"), s("rotated-1")},
+		{"unchanged token, unknown plan name", s("tok-a"), s("tok-a"), types.StringUnknown(), types.StringNull(), types.StringUnknown()},
 		{"reseed takes config name", s("tok-b"), s("tok-a"), s("rotated-1"), s("seed-b"), s("seed-b")},
 		{"reseed without config name sends none", s("tok-b"), s("tok-a"), s("rotated-1"), types.StringNull(), types.StringNull()},
 	}
